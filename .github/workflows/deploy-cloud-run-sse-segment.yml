@@ -1,0 +1,52 @@
+name: deploy-cloud-run-sse-segment-dev
+on:
+  push:
+    tags: [ deploy-cloud-run-sse-segment-dev-* ]
+
+env:
+  PROJECT_ID: <PROJECT_ID>
+  ENV: dev
+  WORKING_DIRECTORY: apps/sse-segment
+  FUNCTION_NAME: sse-segment
+  SEGMENT_SPACE_ID: SEGMET_SPACE_ID
+
+jobs:
+  deploy_cloud_run_sse_segment_dev:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v2
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v1
+        with:
+          python-version: 3.12
+
+      - uses: google-github-actions/setup-gcloud@v0
+        with:
+          service_account_key: ${{ secrets.LS_DWH_CLOUD_FUNCTION_DEV }}
+          project_id: ${{ env.PROJECT_ID }}
+          export_default_credentials: true
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+
+      - name: Deploy Cloud Run Service
+        run: |
+          cd ${{ env.WORKING_DIRECTORY }}
+          gcloud functions deploy "${{ env.FUNCTION_NAME }}" \
+            --gen2 \
+            --entry-point run \
+            --runtime python312 \
+            --trigger-http \
+            --ingress-settings all \
+            --region europe-west1 \
+            --max-instances 100 \
+            --cpu 1 \
+            --memory 256Mi \
+            --concurrency 10 \
+            --timeout 500s \
+            --allow-unauthenticated \
+            --set-env-vars PROJECT_ID=${{ env.PROJECT_ID }},ENV=${{ env.ENV }},SEGMENT_SPACE_ID=${{ env.SEGMENT_SPACE_ID }}
